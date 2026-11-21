@@ -8,6 +8,17 @@ Compose files, the deploy script and backups.
 | `.env.dev.example` | The variables `compose.dev.yaml` needs, with empty values. Committed |
 | `.env.dev` | Your local values, copied from `.env.dev.example`. **Not committed** |
 | `init_dev_storage.py` | Prepares the local MinIO bucket; run by the `storage-init` service on every `up` |
+| `.env.prod.example` | **The one production file**: every account-, domain- and person-specific value. Committed with empty values |
+| `.env.prod` | The real production values, made by `init-prod-env.sh`. **Not committed** |
+| `init-prod-env.sh` | Creates `.env.prod` from the example and generates the database password and the two origin secrets |
+| `compose.prod.yaml` | Production on the server: Caddy, the API and PostgreSQL |
+| `Caddyfile` | Caddy on the server: checks CloudFront's secret header and keeps `/api/admin/*` to the admin domain |
+| `deploy-backend.sh` | Builds and releases the API from your machine (no registry, no CI) |
+| `deploy-frontend.sh` | Builds one app (`storefront` or `admin`), uploads it to S3 and clears CloudFront's cache |
+| `restore.sh` | Lists backups, restores one locally (to test a migration on real data) or onto the server |
+| `check.sh` | Checks everything offline: shellcheck, the compose file, the Caddyfile and how it treats requests, and the CDK tests and synth |
+| `server/` | Copied to `/opt/styler/` on the server by `deploy-backend.sh`: `dc` (compose with both env files), `release.sh`, `backup.sh` |
+| `lib/common.sh` | Shared by the scripts: reads `.env.prod` and the stacks' outputs |
 
 ## Configuration values
 
@@ -18,7 +29,7 @@ The project is open source, so compose files hold **no values**: no user names, 
 
  Each one has a committed `.example` with the same variables and empty values.
 
-Coming in phase 6: `compose.prod.yaml` (Caddy, API, PostgreSQL), the `Caddyfile`, the deploy script, and the nightly backup.
+In production, the server's env file is written by `deploy-backend.sh` from `deploy/.env.prod` (see [Production](#production)), and `compose.prod.yaml` passes each service only the variables it needs.
 
 ## Containers and images
 
@@ -29,7 +40,7 @@ Coming in phase 6: `compose.prod.yaml` (Caddy, API, PostgreSQL), the `Caddyfile`
 | `storage-init` | `styler-storage-init` | `styler-api:dev`, runs once and exits |
 | `api` | `styler-api` | `styler-api:dev` (built from `backend/Dockerfile`, target `dev`) |
 
-The production image (phase 6) is tagged `styler-api:<commit hash>`.
+In production (`compose.prod.yaml`) the containers are `styler-db`, `styler-api` (`styler-api:<short commit hash>`, target `prod`) and `styler-caddy` (`caddy:2.11.9-alpine`).
 
 ### Base images
 
@@ -37,7 +48,8 @@ The production image (phase 6) is tagged `styler-api:<commit hash>`.
 |---|---|---|
 | API | `python:3.14.10-slim-trixie` | glibc: every Python wheel is available, no builds from source. The prod image is a ~66 MB transfer per deploy |
 | Database | `postgres:18.7-alpine3.24` | ~240 MB smaller on disk than the Debian image, with `pg_dump` included |
-| Caddy (phase 6) | `caddy:2-alpine`, pinned to an exact version | small, nothing else needed |
+| Caddy (production) | `caddy:2.11.9-alpine` | small, nothing else needed |
+| AWS CLI (backups on the server) | `amazon/aws-cli:2.42.1` | runs only for the upload, so nothing is installed on the server |
 | MinIO (local only) | Chainguard's build of the upstream MinIO source, pinned by digest | MinIO no longer publishes its own image. Chainguard's free images only carry the `latest` tag, so the pin is the digest; the MinIO release it contains is noted next to it |
 
 - **Every tag is pinned to an exact version**, so the local machine and the server always run the same images. A floating tag like `postgres:18` moves on its own between pulls. Versions are bumped on purpose, in a commit.
@@ -60,9 +72,9 @@ Both are marked `external: true` in every compose file (dev and prod), so compos
 
 ## One-time setup on each machine
 
-Run once on Qusai's machine and once on the server, before the first `docker compose up`.
+Run once on Qusai's machine before the first `docker compose up`. On the server, its first-boot script (`infrastructure/lib/server-init.sh`) creates the network, the volume and `/opt/styler`.
 
-The env file (locally; the server's production env file comes in phase 6):
+The env file (locally; on the server, `deploy-backend.sh` writes it):
 
 ```bash
 cp deploy/.env.dev.example deploy/.env.dev
@@ -102,3 +114,174 @@ In production, images live in an S3 bucket. Locally, MinIO stands in for it, on 
 - **Data** is on the `styler-minio-data` volume, a normal volume managed by compose, not external: these are throwaway local images, so `docker compose down -v` may delete it, and the next `up` recreates an empty bucket. The tests use their own bucket (`TEST_S3_BUCKET`), which they create and empty.
 
 After changing `.env.dev`, recreate the containers (`up -d`); `restart` does not re-read the env file.
+
+## Production
+
+One Lightsail server runs three containers with `compose.prod.yaml`: Caddy (port 443, the only open port), the API, and PostgreSQL. Two CloudFront distributions sit in front of it, and the apps and images are served from S3. The infrastructure and the day-one steps are in [`infrastructure/README.md`](../infrastructure/README.md).
+
+### Settings: one file
+
+Every production value is in `deploy/.env.prod`, made from the committed `.env.prod.example`:
+
+```bash
+deploy/init-prod-env.sh
+```
+
+It copies the example if `.env.prod` is missing. It also fills every empty secret with `openssl rand -hex 32`: the database password and the two CloudFront origin secrets. Running it again keeps existing values. You fill in section 1 by hand, and section 3 (the server's AWS key) after the first `cdk deploy`.
+
+The server never gets this file as it is. `deploy-backend.sh` writes `/opt/styler/.env.prod` with only what the server needs: database settings, the S3 key and bucket names, the origin secrets and `origin.<domain>`. Bucket names come from the stacks' outputs. The file holds no account id, profile, SSH key path or email. `compose.prod.yaml` then gives each container only its own variables, so the API never sees the origin secrets and Caddy never sees the database password.
+
+### On the server
+
+| Path | What |
+|---|---|
+| `/opt/styler/compose.prod.yaml`, `Caddyfile` | Copied from `deploy/` on every backend deploy |
+| `/opt/styler/.env.prod` | The server's settings (mode 600), written on every backend deploy |
+| `/opt/styler/release.env` | `API_IMAGE_TAG` (the running API version) and `PREVIOUS_API_IMAGE_TAG` (the rollback target, kept when the same commit is released again) |
+| `/opt/styler/dc` | `docker compose` with both env files, e.g. `/opt/styler/dc ps` and `/opt/styler/dc logs -f api` |
+| `/opt/styler/release.sh` | The server half of a backend deploy |
+| `/opt/styler/backup.sh` | `pg_dump` to the backups bucket |
+| `/opt/styler/restore-db.sh` | The server half of `restore.sh server` |
+| `/opt/styler/backups/` | The last 7 dumps of each kind, and `backup.log` |
+
+Log in with `ssh -i ~/.ssh/styler ubuntu@origin.<domain>` (only from `ADMIN_IP`).
+
+### Deploying the backend
+
+```bash
+deploy/deploy-backend.sh
+```
+
+1. It refuses uncommitted or untracked changes under `backend/` and `deploy/`, so a deploy is always a commit.
+2. It builds the `prod` image with `--platform linux/amd64` and tags it `styler-api:<short commit hash>`. This is the same hash the storefront shows under its footer.
+3. It copies the server's settings, the compose file, the Caddyfile and the `server/` scripts to `/opt/styler/`.
+4. It sends the image with `docker save | gzip | ssh docker load`. This is skipped if the image is already there.
+5. It runs `release.sh` on the server:
+   - It starts the database and takes a `pg_dump` (`backup.sh pre-deploy`), kept locally and uploaded to S3.
+   - It runs `alembic upgrade head` as its own step in the new image. **If the migration fails, the script stops and the running version is untouched.**
+   - It starts the new API and Caddy, then waits up to 90 seconds for the API's `/health` (the compose healthcheck, inside the server, not through Caddy).
+   - **If the API is not healthy, it starts the previous image again** and exits with an error. The database stays on the new migration, which is why migrations must be backward compatible (expand/contract).
+   - It reloads Caddy if the Caddyfile changed, and installs the nightly backup cron (idempotent).
+   - It deletes every `styler-api` image except the new one and the previous one.
+
+The rollback was tried on a stand-in server (Docker in Docker): a release whose API exits on start was rolled back to the previous image automatically.
+
+A new Caddyfile or compose file is copied before the release. If the migration then fails, the running containers keep the old ones until the next deploy.
+
+### Deploying the frontends
+
+Each app separately:
+
+```bash
+deploy/deploy-frontend.sh storefront
+```
+
+```bash
+deploy/deploy-frontend.sh admin
+```
+
+The script refuses uncommitted changes under `frontend/`, builds the app, uploads it, and clears CloudFront's cache (`/*`). Files under `assets/` have hashed names and are cached for a year. Everything else (`index.html`, the manifest, icons) is served with `no-cache`. Old assets are kept, so a page that was already open keeps working.
+
+### The first deploy
+
+After step 8 of the infrastructure steps (DNS records in place):
+
+0. Check that the server's first-boot script finished. The last line must be `styler-init: done`:
+
+   ```bash
+   ssh -i ~/.ssh/styler ubuntu@origin.<domain> tail -3 /var/log/styler-init.log
+   ```
+
+   If it stopped earlier, read the log. The fix is to run the remaining steps of `infrastructure/lib/server-init.sh` by hand, not to replace the server.
+1. Deploy the backend:
+
+   ```bash
+   deploy/deploy-backend.sh
+   ```
+
+   Caddy gets its Let's Encrypt certificate for `origin.<domain>` on first start, through the TLS-ALPN challenge on port 443 (port 80 is closed). See it with `/opt/styler/dc logs caddy`.
+2. Set the manager's password on the server:
+
+   ```bash
+   ssh -t -i ~/.ssh/styler ubuntu@origin.<domain> /opt/styler/dc exec -it api python -m cli.set_password
+   ```
+3. Deploy the storefront:
+
+   ```bash
+   deploy/deploy-frontend.sh storefront
+   ```
+4. Deploy the dashboard:
+
+   ```bash
+   deploy/deploy-frontend.sh admin
+   ```
+5. Run the checks at the end of `infrastructure/README.md`. Then run phase 6's "done when":
+   - Deploy a deliberately broken version and confirm the rollback.
+   - Restore a backup (below).
+
+### Backups
+
+- **Nightly**, from cron at 00:30 UTC (03:30 in Jordan): `backup.sh nightly`. It writes `s3://<backups bucket>/nightly/styler-<UTC time>.dump` (`pg_dump` custom format, compressed).
+- **Before every migration**: `backup.sh pre-deploy`. **Before a restore**: `backup.sh pre-restore`.
+- The bucket deletes files after 30 days. The server keeps the last 7 of each kind in `/opt/styler/backups/`.
+- The server's key can only add files. Listing, downloading and restoring use your own AWS profile.
+- No alert is sent if the nightly backup fails. Check `deploy/restore.sh list` now and then, or `/opt/styler/backups/backup.log`.
+
+### Restoring
+
+```bash
+deploy/restore.sh list
+```
+
+```bash
+deploy/restore.sh local
+```
+
+```bash
+deploy/restore.sh drop-local
+```
+
+- `local [KEY]` restores the newest nightly backup, or `KEY`, into a scratch database `<POSTGRES_DB>_restore` in the local dev PostgreSQL. Use it to test a risky migration on real data (run `alembic upgrade head` with `DATABASE_URL` pointing at the scratch database; the script prints the command), and to prove the backups work. **The copy holds customer data**: drop it with `drop-local` when done, and never copy it anywhere else.
+- `server [KEY]` replaces the production database. It asks you to type the domain first, and takes a `pre-restore` backup. It then restores the dump into a fresh database while the API keeps running. Next it stops the API and swaps the two databases by renaming them in one transaction, and starts the API again. This works even when the live schema is newer than the backup (restoring a `pre-deploy` dump after a bad migration). `pg_restore --clean` was tried on that case and fails: it only drops what is in the dump, so new tables and foreign keys block it. The replaced database stays on the server as `<POSTGRES_DB>_before_restore_<time>`. Drop it once the restore is checked:
+
+  ```bash
+  ssh -i ~/.ssh/styler ubuntu@origin.<domain> docker exec styler-db dropdb -U <POSTGRES_USER> <name>
+  ```
+
+### The database from your machine
+
+Port 5432 is closed and not published. The container's address on `styler-net` is reachable from the server itself, so tunnel to it. First read the address:
+
+```bash
+ssh -i ~/.ssh/styler ubuntu@origin.<domain> "docker inspect -f '{{(index .NetworkSettings.Networks \"styler-net\").IPAddress}}' styler-db"
+```
+
+Then open the tunnel and connect a client to `127.0.0.1:15432`:
+
+```bash
+ssh -i ~/.ssh/styler -N -L 15432:<that address>:5432 ubuntu@origin.<domain>
+```
+
+Or, simpler, a `psql` inside the container:
+
+```bash
+ssh -t -i ~/.ssh/styler ubuntu@origin.<domain> /opt/styler/dc exec db psql -U <POSTGRES_USER> -d <POSTGRES_DB>
+```
+
+### Offline checks
+
+```bash
+deploy/check.sh
+```
+
+It needs Docker only, with no account, domain or server:
+
+- shellcheck on every script.
+- `compose.prod.yaml` with `.env.prod.example`.
+- `caddy validate`.
+- A real Caddy with dummy secrets in front of a dummy API, checking who gets through:
+  - no secret, a wrong one, or an empty one: 403;
+  - the storefront secret on `/api/admin/*` (in any case or encoding): 403;
+  - the secret is removed before the API;
+  - `CloudFront-Viewer-Address` is passed on.
+- The CDK tests and `cdk synth` with placeholder values.
