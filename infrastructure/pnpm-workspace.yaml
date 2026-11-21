@@ -1,0 +1,4 @@
+# Not part of the frontend workspace: the infrastructure code has its own lockfile.
+# esbuild (used by tsx) ships its binary as a package; its install script is not needed.
+allowBuilds:
+  esbuild: false
