@@ -1,0 +1,11 @@
+#!/bin/bash
+# docker compose for production, with both env files. On the server:
+#   /opt/styler/dc ps
+#   /opt/styler/dc logs -f api
+#   /opt/styler/dc exec -it api python -m cli.set_password
+set -euo pipefail
+cd /opt/styler
+args=(--project-directory /opt/styler -f compose.prod.yaml --env-file .env.prod)
+# release.env holds API_IMAGE_TAG; it is missing until the first release.
+[[ -f release.env ]] && args+=(--env-file release.env)
+exec docker compose "${args[@]}" "$@"
