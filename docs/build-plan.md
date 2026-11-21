@@ -143,12 +143,21 @@ Decided while building (2026-11-20):
 This is where costs start, and where the domain is bought.
 
 - AWS account: MFA on root, an IAM user for Qusai, and a budget alert at 10 USD.
-- Storage stack: a bucket for the storefront, a bucket for the admin dashboard, a bucket for images (with `tmp/`, lifecycle, and CORS for uploads from the admin domain only), a bucket for backups (30-day lifecycle).
-- Server stack: Lightsail, static IP, firewall (443 for the world, 22 for Qusai's IP), and a least-privilege IAM user for the server.
-- Frontend stack: a storefront distribution (`/*`, `/media/*`, `/api/*`) and an admin distribution (`/*`, `/media/*`, `/api/admin/*`), one ACM certificate for both names, and the secret header for the server.
+- Storage: a bucket for the storefront, a bucket for the admin dashboard, a bucket for images (with `tmp/`, lifecycle, and CORS for uploads from the admin domain only), a bucket for backups (30-day lifecycle).
+- Server: Lightsail, static IP, firewall (443 for the world, 22 for Qusai's IP), and a least-privilege IAM user for the server.
+- Frontend (CloudFront): a storefront distribution (`/*`, `/media/*`, `/api/*`) and an admin distribution (`/*`, `/media/*`, `/api/admin/*`), one ACM certificate for both names, and the secret header for the server.
 - Domain and DNS on Cloudflare (outside CDK, DNS only mode): buy the domain, then add the ACM validation records, then the main domain and `admin` records pointing to CloudFront, and a record for the server address.
 
 **Done when:** `cdk deploy` builds everything from scratch, both domains open a test page over HTTPS, and `/api/admin/*` is refused from the storefront domain.
+
+Prepared before the account exists (2026-11-21):
+
+- Every account-, domain- and person-specific value is in one file, `deploy/.env.prod` (committed template `deploy/.env.prod.example`). Everything else is derived from it or read from the stacks' outputs.
+- The server's own name is `origin.<domain>` (an A record on Cloudflare). CloudFront reaches the server through it, and Caddy gets a Let's Encrypt certificate for it through TLS-ALPN on 443.
+- Each distribution sends its own secret header. Caddy opens `/api/admin/*` only to the admin distribution's secret, because the viewer's `Host` is not forwarded.
+- Two stacks instead of one per part: `Styler` in `eu-west-1` (buckets, server, budget) and `Styler-CloudFront` in `us-east-1` (certificate and distributions; CloudFront only takes certificates from there). The distributions refer to the buckets by name, so there are no cross-region references.
+- The server's IAM key may only add backups, never read or delete them. Restoring uses Qusai's own credentials. The key is created with the AWS CLI, not by CDK.
+- `deploy/check.sh` checks everything offline: the CDK tests and synth with placeholder values, shellcheck, the compose file, and the Caddy request checks.
 
 ## Phase 6: Deployment
 
@@ -160,6 +169,12 @@ This is where costs start, and where the domain is bought.
 - **Actually restore** a backup, not just take one.
 
 **Done when:** deploy a version, then deploy a deliberately broken version and confirm the automatic rollback worked, then restore the database from an S3 backup.
+
+Prepared before the account exists (2026-11-21):
+
+- The server half of a release is `deploy/server/release.sh`. Its rollback was tried on a stand-in server (Docker in Docker) with an API image that exits on start.
+- Backups go to `s3://<backups bucket>/<nightly|pre-deploy|pre-restore>/`. They are uploaded with the pinned AWS CLI image, so nothing is installed on the server.
+- `deploy/restore.sh local` restores the newest backup into a scratch database in the local dev PostgreSQL, for migration tests. `deploy/restore.sh server` replaces production after a typed confirmation.
 
 ## Phase 7: Launch
 

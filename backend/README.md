@@ -301,7 +301,7 @@ The manager's browser uploads straight to the bucket; the API only signs the upl
 3. The dashboard sends the key with the product or category. Before committing, the catalog calls `media.service.save_image(key)`, which moves `tmp/<uuid>.webp` to `media/<uuid>.webp` and returns the key to store. A `media/` key (an edit that keeps the image) comes back unchanged. Any other shape is `422 invalid_image_key`; a `tmp/` upload that does not exist (never finished, or older than a day) is `422 image_not_uploaded`.
 4. When an image is replaced or removed, the catalog calls `media.service.delete_image(old_key)` after its commit. Uploads that are never saved are deleted by the bucket's `tmp/` lifecycle rule after one day.
 
-**The server key's permissions.** The key in the server's env file (`S3_ACCESS_KEY_ID`) needs exactly this on the images bucket (the backups folder is separate):
+**The server key's permissions.** The key in the server's env file (`S3_ACCESS_KEY_ID`) needs exactly this on the images bucket (plus write-only access to the backups bucket; the full policy is in `infrastructure/README.md`):
 
 ```json
 {
