@@ -1,0 +1,48 @@
+# Caddy on the server: the only thing listening on the internet (port 443).
+#
+# Only CloudFront may talk to it. Each distribution adds its own X-Origin-Secret:
+#   storefront secret  ->  /api/* except /api/admin/*
+#   admin secret       ->  /api/admin/* only
+# Anything else gets 403: a request without a secret, a wrong one, the storefront's
+# secret on /api/admin/*, and every path outside /api (the apps and images are served
+# by CloudFront from S3, never from here).
+#
+# An empty secret matches nothing (the size checks below), so a missing setting
+# fails closed. The values come from the environment (compose.prod.yaml).
+{
+	# Only 443 is open, so the certificate for origin.<domain> comes through the
+	# TLS-ALPN challenge on 443: no HTTP challenge, and no port 80 for redirects.
+	auto_https disable_redirects
+	cert_issuer acme {
+		disable_http_challenge
+	}
+}
+
+# The API never sees the secret.
+(to_api) {
+	reverse_proxy api:8000 {
+		header_up -X-Origin-Secret
+	}
+}
+
+{$ORIGIN_DOMAIN} {
+	@admin_api {
+		path /api/admin /api/admin/*
+		expression `size("{$ADMIN_ORIGIN_SECRET}") >= 32 && {http.request.header.X-Origin-Secret} == "{$ADMIN_ORIGIN_SECRET}"`
+	}
+	@public_api {
+		path /api/*
+		not path /api/admin /api/admin/*
+		expression `size("{$STOREFRONT_ORIGIN_SECRET}") >= 32 && {http.request.header.X-Origin-Secret} == "{$STOREFRONT_ORIGIN_SECRET}"`
+	}
+
+	handle @admin_api {
+		import to_api
+	}
+	handle @public_api {
+		import to_api
+	}
+	handle {
+		respond 403
+	}
+}

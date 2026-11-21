@@ -1,0 +1,110 @@
+# Production on the Lightsail server: Caddy (the only open port, 443), the API and
+# PostgreSQL. The deploy script copies this file to /opt/styler/ with:
+#   .env.prod     the server's settings, written by deploy-backend.sh from deploy/.env.prod
+#   release.env   API_IMAGE_TAG (the running API image) and PREVIOUS_API_IMAGE_TAG
+# On the server, run compose through /opt/styler/dc (it passes both env files), e.g.
+#   /opt/styler/dc ps
+#   /opt/styler/dc logs -f api
+#
+# No values live in this file: every setting comes from the env files. Each service
+# gets only the variables it needs, listed below (no env_file: the server's file also
+# holds the origin secrets, which only Caddy may see).
+#
+# The network and the database volume are external, as in compose.dev.yaml: created
+# once on the server (by its first-boot script) and never created or deleted by compose.
+
+name: styler
+
+x-logging: &logging
+  # Docker's local driver rotates logs, so they cannot fill the disk.
+  driver: local
+
+services:
+  db:
+    image: postgres:18.7-alpine3.24
+    container_name: styler-db
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
+      POSTGRES_DB: ${POSTGRES_DB}
+      POSTGRES_INITDB_ARGS: ${POSTGRES_INITDB_ARGS}
+    # No published port: reach it through an SSH tunnel (see deploy/README.md).
+    volumes:
+      - styler-db-data:/var/lib/postgresql
+    networks:
+      - styler-net
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+    logging: *logging
+
+  api:
+    # Built and loaded by deploy-backend.sh; never pulled from a registry.
+    image: styler-api:${API_IMAGE_TAG:?set by deploy-backend.sh in release.env}
+    pull_policy: never
+    container_name: styler-api
+    restart: unless-stopped
+    environment:
+      ENVIRONMENT: ${ENVIRONMENT}
+      DATABASE_URL: postgresql+asyncpg://${POSTGRES_USER}:${POSTGRES_PASSWORD}@db:5432/${POSTGRES_DB}
+      CLIENT_IP_HEADER: ${CLIENT_IP_HEADER}
+      S3_BUCKET: ${S3_BUCKET}
+      S3_REGION: ${S3_REGION}
+      # Empty: real S3, both for the API and for the manager's browser.
+      S3_ENDPOINT_URL: ""
+      S3_PUBLIC_ENDPOINT_URL: ""
+      S3_ACCESS_KEY_ID: ${S3_ACCESS_KEY_ID}
+      S3_SECRET_ACCESS_KEY: ${S3_SECRET_ACCESS_KEY}
+    networks:
+      - styler-net
+    healthcheck:
+      # The deploy script waits for this before keeping a new version.
+      test:
+        - CMD
+        - python
+        - -c
+        - "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/health', timeout=3)"
+      interval: 5s
+      timeout: 5s
+      retries: 6
+      start_period: 10s
+    depends_on:
+      db:
+        condition: service_healthy
+    logging: *logging
+
+  caddy:
+    image: caddy:2.11.9-alpine
+    container_name: styler-caddy
+    restart: unless-stopped
+    environment:
+      ORIGIN_DOMAIN: ${ORIGIN_DOMAIN}
+      STOREFRONT_ORIGIN_SECRET: ${STOREFRONT_ORIGIN_SECRET}
+      ADMIN_ORIGIN_SECRET: ${ADMIN_ORIGIN_SECRET}
+    ports:
+      - "443:443"
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy-data:/data
+      - caddy-config:/config
+    networks:
+      - styler-net
+    depends_on:
+      - api
+    logging: *logging
+
+networks:
+  styler-net:
+    external: true
+
+volumes:
+  styler-db-data:
+    external: true
+  # Caddy's certificate for origin.<domain>. Losing it only means a new certificate.
+  caddy-data:
+    name: styler-caddy-data
+  caddy-config:
+    name: styler-caddy-config
