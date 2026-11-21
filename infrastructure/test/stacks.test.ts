@@ -347,9 +347,14 @@ describe("frontend", () => {
 });
 
 describe("budget", () => {
-  it("alerts by email above 10 USD a month, actual and forecast", () => {
+  it("alerts by email when Styler's costs pass 10 USD a month, actual and forecast", () => {
     main.hasResourceProperties("AWS::Budgets::Budget", {
-      Budget: Match.objectLike({ BudgetLimit: { Amount: 10, Unit: "USD" }, TimeUnit: "MONTHLY" }),
+      Budget: Match.objectLike({
+        BudgetLimit: { Amount: 10, Unit: "USD" },
+        TimeUnit: "MONTHLY",
+        // The account is shared with other projects: only Styler's tagged costs count.
+        CostFilters: { TagKeyValue: ["user:project$styler"] },
+      }),
       NotificationsWithSubscribers: [
         Match.objectLike({
           Notification: Match.objectLike({ NotificationType: "ACTUAL", Threshold: 100 }),

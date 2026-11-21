@@ -27,7 +27,7 @@ Two stacks, the fewest possible: a stack lives in one region, and CloudFront onl
 
 | Stack | Region | Contents |
 |---|---|---|
-| `Styler` | `eu-west-1` | **Storage**: four private buckets. They are storefront, admin, images and backups. Images delete `tmp/` after 1 day and take upload CORS from `https://admin.<domain>` only. Backups are deleted after 30 days. CloudFront reads through Origin Access Control: the apps, and only `media/*` from images. **Server**: Lightsail `micro_3_0` (1 GB, x86, Ubuntu 24.04), its static IP and its firewall (443 for everyone, 22 for `ADMIN_IP`/32 only), and the IAM user `styler-server`. **Budget**: 10 USD a month, emailing `ALERT_EMAIL` when the actual or forecast cost goes over it. Termination protection is on: this stack holds the data |
+| `Styler` | `eu-west-1` | **Storage**: four private buckets. They are storefront, admin, images and backups. Images delete `tmp/` after 1 day and take upload CORS from `https://admin.<domain>` only. Backups are deleted after 30 days. CloudFront reads through Origin Access Control: the apps, and only `media/*` from images. **Server**: Lightsail `micro_3_0` (1 GB, x86, Ubuntu 24.04), its static IP and its firewall (443 for everyone, 22 for `ADMIN_IP`/32 only), and the IAM user `styler-server`. **Budget**: 10 USD a month of Styler's costs only (tag `project=styler`; the account is shared with other projects), emailing `ALERT_EMAIL` when the actual or forecast cost goes over it. Termination protection is on: this stack holds the data |
 | `Styler-CloudFront` | `us-east-1` | **Certificate**: one ACM certificate for `<domain>` and `admin.<domain>`, validated by DNS. **Frontend**: the two distributions (table below), the SPA function, and the origin request and response headers policies |
 
 | Distribution | `/*` | `/media/*` | API |
@@ -134,6 +134,14 @@ aws iam create-access-key --user-name styler-server --profile styler
 
 Paste `AccessKeyId` and `SecretAccessKey` into section 3 of `deploy/.env.prod`. Confirm the budget alert email (AWS sends a confirmation link).
 
+**Activate the `project` tag for costs.** The account is shared with other projects, so the budget counts only costs tagged `project=styler`. AWS ignores a tag for costs until it is activated as a cost allocation tag, and until then the budget sees nothing. The tag shows up there up to a day after the first tagged resource exists, so try this the day after step 6:
+
+```bash
+aws ce update-cost-allocation-tags-status --cost-allocation-tags-status TagKey=project,Status=Active --profile styler
+```
+
+(Or Billing → Cost allocation tags → `project` → Activate.) If the account is in an AWS Organization, only the management account can do this. Activation counts costs from then on, not backwards. Costs AWS cannot tag (tax, some data transfer) stay outside the budget; check the whole bill once a month too.
+
 **7. Deploy `Styler-CloudFront`** (certificate, then distributions). It waits until ACM sees the certificate's validation records:
 
 ```bash
@@ -188,8 +196,7 @@ Add them in Cloudflare as **CNAME, DNS only** (grey cloud). Keep the records: AC
 
   The sixth one must be refused with `429` for your real IP. If CloudFront passed the fake address on, the made-up IP would be limited instead.
 - Check the server key's permissions: save a product with a made-up `tmp/` image key. The answer must be `422 image_not_uploaded`, not `500`.
-- Check that the budget appears under Billing → Budgets.
-- Activate `project` as a cost allocation tag (Billing → Cost allocation tags). It shows a day after the first tagged resource exists. From then on, Cost Explorer can show Styler's cost alone (filter or group by tag `project`).
+- Check that the budget appears under Billing → Budgets, and that `project` is **Active** under Billing → Cost allocation tags (step 6). Without it the budget stays at zero. Cost Explorer can then show Styler's cost alone too (filter or group by tag `project`).
 
 ## Telling Styler apart from other projects
 
