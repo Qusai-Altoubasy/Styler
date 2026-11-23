@@ -15,7 +15,7 @@ PROD_ENV="${STYLER_ENV_FILE:-$DEPLOY_DIR/.env.prod}"
 # shellcheck disable=SC2034  # used by the scripts that source this file
 readonly MAIN_STACK=Styler CLOUDFRONT_STACK=Styler-CloudFront CLOUDFRONT_REGION=us-east-1
 
-# The server's settings (/opt/styler/.env.prod), written by deploy-backend.sh. The only
+# The server's settings (.env.prod in each release folder), written by deploy-backend.sh. The only
 # list of them: compose.prod.yaml and the server scripts may use these and nothing else,
 # which check.sh enforces. S3_BUCKET, S3_REGION, BACKUP_BUCKET and ORIGIN_DOMAIN are
 # derived; the rest come from deploy/.env.prod as they are.

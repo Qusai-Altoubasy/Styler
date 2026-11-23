@@ -17,7 +17,7 @@ Compose files, the deploy script and backups.
 | `deploy-frontend.sh` | Builds one app (`storefront` or `admin`), uploads it to S3 and clears CloudFront's cache |
 | `restore.sh` | Lists backups, restores one locally (to test a migration on real data) or onto the server |
 | `check.sh` | Checks everything offline: shellcheck, the compose file, the Caddyfile and how it treats requests, and the CDK tests and synth |
-| `server/` | Copied to `/opt/styler/` on the server by `deploy-backend.sh`: `dc` (compose with both env files), `release.sh`, `backup.sh` |
+| `server/` | Sent with every backend deploy into a new release folder on the server: `dc` (compose with the release's files), `release.sh`, `backup.sh`, `restore-db.sh` |
 | `lib/common.sh` | Shared by the scripts: reads `.env.prod` and the stacks' outputs |
 
 ## Configuration values
@@ -129,20 +129,23 @@ deploy/init-prod-env.sh
 
 It copies the example if `.env.prod` is missing. It also fills every empty secret with `openssl rand -hex 32`: the database password and the two CloudFront origin secrets. Running it again keeps existing values. You fill in section 1 by hand, and section 3 (the server's AWS key) after the first `cdk deploy`.
 
-The server never gets this file as it is. `deploy-backend.sh` writes `/opt/styler/.env.prod` with only what the server needs: database settings, the S3 key and bucket names, the origin secrets and `origin.<domain>`. Bucket names come from the stacks' outputs. The file holds no account id, profile, SSH key path or email. `compose.prod.yaml` then gives each container only its own variables, so the API never sees the origin secrets and Caddy never sees the database password.
+The server never gets this file as it is. `deploy-backend.sh` writes the release folder's `.env.prod` with only what the server needs: database settings, the S3 key and bucket names, the origin secrets and `origin.<domain>`. Bucket names come from the stacks' outputs. The file holds no account id, profile, SSH key path or email. `compose.prod.yaml` then gives each container only its own variables, so the API never sees the origin secrets and Caddy never sees the database password.
 
 ### On the server
 
+Each backend deploy is a **release folder**, `/opt/styler/releases/<UTC time>-<commit hash>/`, with everything the server runs. Its files never change after the upload, and the next deploy goes into a new folder, so the running release's files are never touched.
+
 | Path | What |
 |---|---|
-| `/opt/styler/compose.prod.yaml`, `Caddyfile` | Copied from `deploy/` on every backend deploy |
-| `/opt/styler/.env.prod` | The server's settings (mode 600), written on every backend deploy |
-| `/opt/styler/release.env` | `API_IMAGE_TAG` (the running API version) and `PREVIOUS_API_IMAGE_TAG` (the rollback target, kept when the same commit is released again) |
-| `/opt/styler/dc` | `docker compose` with both env files, e.g. `/opt/styler/dc ps` and `/opt/styler/dc logs -f api` |
-| `/opt/styler/release.sh` | The server half of a backend deploy |
-| `/opt/styler/backup.sh` | `pg_dump` to the backups bucket |
-| `/opt/styler/restore-db.sh` | The server half of `restore.sh server` |
+| `/opt/styler/releases/<release>/` | `.env.prod` (the server's settings), `release.env` (`API_IMAGE_TAG`, this release's image), `compose.prod.yaml`, `Caddyfile` and the `server/` scripts. Folder and files are private to `ubuntu` |
+| `/opt/styler/current` | Link to the running release |
+| `/opt/styler/previous` | Link to the release before it |
+| `/opt/styler/dc` | Link to the running release's `dc`: `docker compose` with that release's files, e.g. `/opt/styler/dc ps` and `/opt/styler/dc logs -f api` |
+| `/opt/styler/backup.sh` | Link to the running release's `backup.sh`: `pg_dump` to the backups bucket (the nightly cron uses this path) |
+| `/opt/styler/restore-db.sh` | Link to the running release's `restore-db.sh`: the server half of `restore.sh server` |
 | `/opt/styler/backups/` | The last 7 dumps of each kind, and `backup.log` |
+
+The server keeps the running release and the one before it, and only the API images those two use. After a redeploy of the same commit (a settings change), both use one image, so only that image is kept.
 
 Log in with `ssh -i ~/.ssh/styler ubuntu@origin.<domain>` (only from `ADMIN_IP`).
 
@@ -154,19 +157,20 @@ deploy/deploy-backend.sh
 
 1. It refuses uncommitted or untracked changes under `backend/` and `deploy/`, so a deploy is always a commit.
 2. It builds the `prod` image with `--platform linux/amd64` and tags it `styler-api:<short commit hash>`. This is the same hash the storefront shows under its footer.
-3. It copies the server's settings, the compose file, the Caddyfile and the `server/` scripts to `/opt/styler/`.
-4. It sends the image with `docker save | gzip | ssh docker load`. This is skipped if the image is already there.
-5. It runs `release.sh` on the server:
+3. It sends the image with `docker save | gzip | ssh docker load`. This is skipped if the image is already there.
+4. It sends a new release folder with the server's settings, the compose file, the Caddyfile and the `server/` scripts, as one archive over SSH.
+5. It runs that folder's `release.sh` on the server:
    - It starts the database and takes a `pg_dump` (`backup.sh pre-deploy`), kept locally and uploaded to S3.
-   - It runs `alembic upgrade head` as its own step in the new image. **If the migration fails, the script stops and the running version is untouched.**
-   - It starts the new API and Caddy, then waits up to 90 seconds for the API's `/health` (the compose healthcheck, inside the server, not through Caddy).
-   - **If the API is not healthy, it starts the previous image again** and exits with an error. The database stays on the new migration, which is why migrations must be backward compatible (expand/contract).
-   - It reloads Caddy if the Caddyfile changed, and installs the nightly backup cron (idempotent).
-   - It deletes every `styler-api` image except the new one and the previous one.
+   - It runs `alembic upgrade head` as its own step in the new image. **If the migration fails, the script stops and the running release is untouched**, files included.
+   - It starts the new API and Caddy from the new folder, then waits up to 90 seconds for the API's `/health` (the compose healthcheck, inside the server, not through Caddy).
+   - **If the API is not healthy, it starts the running release again, with its own image, settings and Caddyfile**, and exits with an error. The database stays on the new migration, which is why migrations must be backward compatible (expand/contract).
+   - Once the new API is healthy, it points `current` at the new folder and `previous` at the old one. Until then neither link moves, so a failure needs nothing undone. A failed release folder is deleted.
+   - It installs the nightly backup cron (idempotent).
+   - It deletes every release folder except `current` and `previous`, and every `styler-api` image they do not use.
 
-The rollback was tried on a stand-in server (Docker in Docker): a release whose API exits on start was rolled back to the previous image automatically.
+Caddy is recreated on every release, since its Caddyfile now comes from a new folder. That is a second or two without the API, as with the API's own restart. The database is not recreated.
 
-A new Caddyfile or compose file is copied before the release. If the migration then fails, the running containers keep the old ones until the next deploy.
+This was tried on a stand-in server (Docker in Docker): a failed first release, two good releases with different settings and Caddyfiles, a broken image, a redeploy of the same commit with new settings, the same commit with settings that break it, a failed migration, and a restore. Every failure left the running release's image, settings and Caddyfile in place, and the database container was never recreated.
 
 ### Deploying the frontends
 

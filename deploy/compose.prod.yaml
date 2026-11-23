@@ -1,8 +1,10 @@
 # Production on the Lightsail server: Caddy (the only open port, 443), the API and
-# PostgreSQL. The deploy script copies this file to /opt/styler/ with:
+# PostgreSQL. Every backend deploy puts this file in a new release folder on the
+# server, /opt/styler/releases/<release>/, next to:
 #   .env.prod     the server's settings, written by deploy-backend.sh from deploy/.env.prod
-#   release.env   API_IMAGE_TAG (the running API image) and PREVIOUS_API_IMAGE_TAG
-# On the server, run compose through /opt/styler/dc (it passes both env files), e.g.
+#   release.env   API_IMAGE_TAG, the API image of this release
+#   Caddyfile     mounted from the same folder
+# On the server, run compose through /opt/styler/dc (the running release's files), e.g.
 #   /opt/styler/dc ps
 #   /opt/styler/dc logs -f api
 #

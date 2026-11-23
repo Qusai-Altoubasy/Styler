@@ -172,7 +172,7 @@ Prepared before the account exists (2026-11-21):
 
 Prepared before the account exists (2026-11-21):
 
-- The server half of a release is `deploy/server/release.sh`. Its rollback was tried on a stand-in server (Docker in Docker) with an API image that exits on start.
+- The server half of a release is `deploy/server/release.sh`. Each release is its own folder, `/opt/styler/releases/<UTC time>-<commit hash>/`, with the settings, compose file, Caddyfile and scripts; `/opt/styler/current` moves to it only once it is healthy, so a rollback brings back the old files with the old image. Tried on a stand-in server (Docker in Docker), including a broken image, a broken settings change and a failed migration.
 - Backups go to `s3://<backups bucket>/<nightly|pre-deploy|pre-restore>/`. They are uploaded with the pinned AWS CLI image, so nothing is installed on the server.
 - `deploy/restore.sh local` restores the newest backup into a scratch database in the local dev PostgreSQL, for migration tests. `deploy/restore.sh server` replaces production after a typed confirmation.
 

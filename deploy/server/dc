@@ -1,11 +1,13 @@
 #!/bin/bash
-# docker compose for production, with both env files. On the server:
+# docker compose for one release, with its own files. On the server, /opt/styler/dc
+# points into the running release:
 #   /opt/styler/dc ps
 #   /opt/styler/dc logs -f api
 #   /opt/styler/dc exec -it api python -m cli.set_password
+#
+# The project directory is the release's real folder, not /opt/styler/current, so the
+# Caddyfile is mounted from that folder and Caddy is recreated when the release changes.
 set -euo pipefail
-cd /opt/styler
-args=(--project-directory /opt/styler -f compose.prod.yaml --env-file .env.prod)
-# release.env holds API_IMAGE_TAG; it is missing until the first release.
-[[ -f release.env ]] && args+=(--env-file release.env)
-exec docker compose "${args[@]}" "$@"
+dir=$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")
+exec docker compose --project-directory "$dir" -f "$dir/compose.prod.yaml" \
+  --env-file "$dir/.env.prod" --env-file "$dir/release.env" "$@"
