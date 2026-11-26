@@ -1,7 +1,11 @@
 #!/bin/bash
 # Runs on the server, called by deploy-backend.sh once the image is loaded and the new
 # release folder is in place:
-#   /opt/styler/releases/<release>/release.sh
+#   /opt/styler/releases/<release>/release.sh [--force]
+#
+# A release whose files are all the same as the running one's (same commit, same
+# settings) changes nothing: its folder is deleted and nothing restarts, so `previous`
+# keeps pointing at a real earlier release. --force releases it anyway.
 #
 # A release is a folder under /opt/styler/releases/, named <UTC time>-<commit hash>,
 # with everything the server runs: .env.prod, release.env (API_IMAGE_TAG), the compose
@@ -19,6 +23,8 @@
 set -euo pipefail
 readonly BASE=/opt/styler
 NEW=$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")
+FORCE=${1:-}
+[[ -z $FORCE || $FORCE == --force ]] || { echo "usage: release.sh [--force]" >&2; exit 1; }
 cd "$BASE"
 CURRENT=""
 [[ -L current ]] && CURRENT=$(readlink -f current)
@@ -39,6 +45,12 @@ image_tag() { sed -n 's/^API_IMAGE_TAG=//p' "$1/release.env"; }
 
 [[ $NEW == "$BASE"/releases/* ]] || { echo "release.sh must run from $BASE/releases/<release>/" >&2; exit 1; }
 [[ $NEW != "$CURRENT" ]] || { echo "$(basename "$NEW") is already the running release" >&2; exit 1; }
+if [[ -n $CURRENT && -z $FORCE ]] && diff -rq "$CURRENT" "$NEW" >/dev/null; then
+  rm -rf "$NEW"
+  echo "Nothing changed: $(basename "$CURRENT") already runs this commit with these settings."
+  echo "Nothing was restarted. To restart it anyway: deploy/deploy-backend.sh --force"
+  exit 0
+fi
 TAG=$(image_tag "$NEW")
 docker image inspect "styler-api:$TAG" >/dev/null || give_up "image styler-api:$TAG is not loaded"
 echo "release $(basename "$NEW") (running: $(basename "${CURRENT:-none}"))"

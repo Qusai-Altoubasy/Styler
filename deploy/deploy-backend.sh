@@ -2,7 +2,8 @@
 # Deploys the API (and the server's compose file, Caddyfile and scripts) from Qusai's
 # machine. No registry and no CI:
 #
-#   deploy/deploy-backend.sh
+#   deploy/deploy-backend.sh            release, unless nothing changed
+#   deploy/deploy-backend.sh --force    release even if the running one is identical
 #
 # 1. Refuses uncommitted changes under backend/ and deploy/: a deploy is a commit.
 # 2. Builds the prod image for linux/amd64, tagged with the short commit hash.
@@ -12,8 +13,12 @@
 #    running release's files are never touched.
 # 5. Runs release.sh from that folder: pg_dump, alembic upgrade head as its own step,
 #    start, /health check, automatic rollback to the running release with its own
-#    files, keep the last two releases.
+#    files, keep the last two releases. If every file is the same as the running
+#    release's (same commit, same settings), it stops there and restarts nothing.
 source "$(dirname "${BASH_SOURCE[0]}")/lib/common.sh"
+
+FORCE=${1:-}
+[[ -z $FORCE || $FORCE == --force ]] || die "usage: deploy/deploy-backend.sh [--force]"
 
 load_prod_env
 require_secret "${GENERATED_SECRETS[@]}"
@@ -62,4 +67,4 @@ tar -C "$work" -czf - . |
   server_ssh "umask 077 && mkdir -p /opt/styler/releases && mkdir $RELEASE_DIR && tar -xzf - -C $RELEASE_DIR"
 
 step "Releasing on the server"
-server_ssh "$RELEASE_DIR/release.sh"
+server_ssh "$RELEASE_DIR/release.sh $FORCE"

@@ -160,6 +160,7 @@ deploy/deploy-backend.sh
 3. It sends the image with `docker save | gzip | ssh docker load`. This is skipped if the image is already there.
 4. It sends a new release folder with the server's settings, the compose file, the Caddyfile and the `server/` scripts, as one archive over SSH.
 5. It runs that folder's `release.sh` on the server:
+   - **If every file is the same as the running release's** (same commit, same settings), it deletes the new folder and stops: nothing restarts, no backup is taken, and `previous` keeps pointing at a real earlier release. `deploy/deploy-backend.sh --force` releases it anyway.
    - It starts the database and takes a `pg_dump` (`backup.sh pre-deploy`), kept locally and uploaded to S3.
    - It runs `alembic upgrade head` as its own step in the new image. **If the migration fails, the script stops and the running release is untouched**, files included.
    - It starts the new API and Caddy from the new folder, then waits up to 90 seconds for the API's `/health` (the compose healthcheck, inside the server, not through Caddy).
@@ -170,7 +171,7 @@ deploy/deploy-backend.sh
 
 Caddy is recreated on every release, since its Caddyfile now comes from a new folder. That is a second or two without the API, as with the API's own restart. The database is not recreated.
 
-This was tried on a stand-in server (Docker in Docker): a failed first release, two good releases with different settings and Caddyfiles, a broken image, a redeploy of the same commit with new settings, the same commit with settings that break it, a failed migration, and a restore. Every failure left the running release's image, settings and Caddyfile in place, and the database container was never recreated.
+This was tried on a stand-in server (Docker in Docker): a failed first release, two good releases with different settings and Caddyfiles, a broken image, a redeploy of the same commit with new settings, the same commit with settings that break it, a failed migration, an identical redeploy (skipped, then forced), and a restore. Every failure left the running release's image, settings and Caddyfile in place, and the database container was never recreated.
 
 ### Deploying the frontends
 
