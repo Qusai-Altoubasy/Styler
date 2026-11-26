@@ -112,7 +112,11 @@ MSG
     server_ssh "/opt/styler/backup.sh pre-restore"
     step "Restoring into a fresh database, then swapping it in"
     server_ssh "/opt/styler/restore-db.sh" <"$dump"
-    echo "Restored $key."
+    cat <<MSG
+Restored $key.
+The database now has that backup's schema. If migrations ran after it was taken,
+bring it up to date with:  deploy/deploy-backend.sh --force
+MSG
     ;;
 
   *) usage ;;

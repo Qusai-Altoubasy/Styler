@@ -253,6 +253,14 @@ deploy/restore.sh drop-local
   ssh -i ~/.ssh/styler ubuntu@origin.<domain> docker exec styler-db dropdb -U <POSTGRES_USER> <name>
   ```
 
+  **After a server restore, bring the schema up to date.** The database now has the backup's schema, while the running API is the latest release. If migrations ran after that backup was taken, the API may need tables or columns the backup does not have. Run the migrations again:
+
+  ```bash
+  deploy/deploy-backend.sh --force
+  ```
+
+  `--force` is needed because nothing changed in the release itself. Without it the deploy stops before `alembic upgrade head`. If no migration ran since the backup, this changes nothing.
+
 ### The database from your machine
 
 Port 5432 is closed and not published. The container's address on `styler-net` is reachable from the server itself, so tunnel to it. First read the address:
