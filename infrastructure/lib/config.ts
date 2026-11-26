@@ -12,7 +12,7 @@ import { dirname, isAbsolute, resolve } from "node:path";
 import { CfnOutput } from "aws-cdk-lib";
 import type { Construct } from "constructs";
 
-/** The two stacks. The deploy scripts (deploy/lib/common.sh) read their outputs by
+/** The two stacks. The deploy scripts (deploy/scripts/lib/common.sh) read their outputs by
  * these names:
  * - `Styler` in AWS_REGION: the buckets, the server and the budget.
  * - `Styler-CloudFront` in us-east-1: the certificate and the two distributions. */
@@ -71,7 +71,7 @@ const HOSTNAME = /^(?=.{4,200}$)([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,6
 const IPV4 = /^((25[0-5]|2[0-4]\d|1\d\d|[1-9]?\d)\.){3}(25[0-5]|2[0-4]\d|1\d\d|[1-9]?\d)$/;
 const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 const SSH_PUBLIC_KEY = /^(ssh-ed25519|ssh-rsa|ecdsa-sha2-nistp(256|384|521)) [A-Za-z0-9+/]+=*( [^'\n]*)?$/;
-/** `openssl rand -hex 32`, as written by deploy/init-prod-env.sh. */
+/** `openssl rand -hex 32`, as written by deploy/scripts/init-prod-env.sh. */
 const ORIGIN_SECRET = /^[0-9a-f]{64}$/;
 
 function expandPath(path: string, base: string): string {
@@ -86,7 +86,7 @@ export function loadConfig(envFile?: string): StylerConfig {
     envFile ?? process.env.STYLER_ENV_FILE ?? resolve(import.meta.dirname, "../../deploy/.env.prod"),
   );
   if (!existsSync(path)) {
-    throw new Error(`${path} not found: run deploy/init-prod-env.sh, then fill it in`);
+    throw new Error(`${path} not found: run deploy/scripts/init-prod-env.sh, then fill it in`);
   }
   const env = parseEnvFile(readFileSync(path, "utf8"));
   const problems: string[] = [];
@@ -102,8 +102,8 @@ export function loadConfig(envFile?: string): StylerConfig {
   const domain = need("DOMAIN", HOSTNAME, "lowercase, e.g. styler.jo");
   const adminIp = need("ADMIN_IP", IPV4, "your public IPv4, e.g. 203.0.113.10");
   const alertEmail = need("ALERT_EMAIL", EMAIL, "where the budget alert goes");
-  const storefrontOriginSecret = need("STOREFRONT_ORIGIN_SECRET", ORIGIN_SECRET, "run deploy/init-prod-env.sh");
-  const adminOriginSecret = need("ADMIN_ORIGIN_SECRET", ORIGIN_SECRET, "run deploy/init-prod-env.sh");
+  const storefrontOriginSecret = need("STOREFRONT_ORIGIN_SECRET", ORIGIN_SECRET, "run deploy/scripts/init-prod-env.sh");
+  const adminOriginSecret = need("ADMIN_ORIGIN_SECRET", ORIGIN_SECRET, "run deploy/scripts/init-prod-env.sh");
   if (storefrontOriginSecret && storefrontOriginSecret === adminOriginSecret) {
     problems.push("STOREFRONT_ORIGIN_SECRET and ADMIN_ORIGIN_SECRET must differ");
   }

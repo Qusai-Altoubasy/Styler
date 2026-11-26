@@ -48,7 +48,7 @@ image_tag() { sed -n 's/^API_IMAGE_TAG=//p' "$1/release.env"; }
 if [[ -n $CURRENT && -z $FORCE ]] && diff -rq "$CURRENT" "$NEW" >/dev/null; then
   rm -rf "$NEW"
   echo "Nothing changed: $(basename "$CURRENT") already runs this commit with these settings."
-  echo "Nothing was restarted. To restart it anyway: deploy/deploy-backend.sh --force"
+  echo "Nothing was restarted. To restart it anyway: deploy/scripts/deploy-backend.sh --force"
   exit 0
 fi
 TAG=$(image_tag "$NEW")
@@ -80,7 +80,7 @@ fi
 
 link "$NEW" current
 [[ -z $CURRENT ]] || link "$CURRENT" previous
-# Fixed paths for people, cron and deploy/restore.sh, always pointing into the running release.
+# Fixed paths for people, cron and deploy/scripts/restore.sh, always pointing into the running release.
 for name in dc backup.sh restore-db.sh; do
   link "current/$name" "$name"
 done

@@ -2,12 +2,12 @@
 # Dumps the database and uploads it to the backups bucket. On the server:
 #   /opt/styler/backup.sh nightly       # from cron, every night
 #   /opt/styler/backup.sh pre-deploy    # from release.sh, before every migration
-#   /opt/styler/backup.sh pre-restore   # from deploy/restore.sh, before replacing the data
+#   /opt/styler/backup.sh pre-restore   # from deploy/scripts/restore.sh, before replacing the data
 #
 # The file is s3://<backups bucket>/<label>/styler-<UTC time>.dump (pg_dump's custom
 # format, already compressed). The bucket deletes files after 30 days. The server's key
 # may only add files: listing, reading and restoring use Qusai's own credentials
-# (deploy/restore.sh). The last 7 dumps of each label also stay in /opt/styler/backups.
+# (deploy/scripts/restore.sh). The last 7 dumps of each label also stay in /opt/styler/backups.
 #
 # The settings come from the release folder this script is in (/opt/styler/backup.sh
 # points into the running release).

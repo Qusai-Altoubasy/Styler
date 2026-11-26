@@ -7,8 +7,10 @@
 
 set -euo pipefail
 
-REPO_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
+REPO_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../../.." && pwd)"
 DEPLOY_DIR="$REPO_ROOT/deploy"
+# shellcheck disable=SC2034  # used by deploy-backend.sh and check.sh
+SCRIPTS_DIR="$DEPLOY_DIR/scripts"
 PROD_ENV="${STYLER_ENV_FILE:-$DEPLOY_DIR/.env.prod}"
 
 # Stack names, and the region of the CloudFront stack (infrastructure/lib/config.ts).
@@ -44,7 +46,7 @@ step() {
 # shell code, so a value can hold any character.
 load_env() {
   local file=$1 line key value
-  [[ -f $file ]] || die "$file not found: run deploy/init-prod-env.sh"
+  [[ -f $file ]] || die "$file not found: run deploy/scripts/init-prod-env.sh"
   while IFS= read -r line || [[ -n $line ]]; do
     [[ $line =~ ^[[:space:]]*(#|$) ]] && continue
     [[ $line =~ ^([A-Za-z_][A-Za-z0-9_]*)=(.*)$ ]] || die "$file: not a KEY=VALUE line: ${line:0:40}"
@@ -69,7 +71,7 @@ require() {
 require_secret() {
   local name
   for name; do
-    [[ ${!name:-} =~ ^[0-9a-f]{64}$ ]] || die "$name in $PROD_ENV is not a generated secret: run deploy/init-prod-env.sh"
+    [[ ${!name:-} =~ ^[0-9a-f]{64}$ ]] || die "$name in $PROD_ENV is not a generated secret: run deploy/scripts/init-prod-env.sh"
   done
 }
 

@@ -2,8 +2,8 @@
 # Deploys the API (and the server's compose file, Caddyfile and scripts) from Qusai's
 # machine. No registry and no CI:
 #
-#   deploy/deploy-backend.sh            release, unless nothing changed
-#   deploy/deploy-backend.sh --force    release even if the running one is identical
+#   deploy/scripts/deploy-backend.sh            release, unless nothing changed
+#   deploy/scripts/deploy-backend.sh --force    release even if the running one is identical
 #
 # 1. Refuses uncommitted changes under backend/ and deploy/: a deploy is a commit.
 # 2. Builds the prod image for linux/amd64, tagged with the short commit hash.
@@ -18,7 +18,7 @@
 source "$(dirname "${BASH_SOURCE[0]}")/lib/common.sh"
 
 FORCE=${1:-}
-[[ -z $FORCE || $FORCE == --force ]] || die "usage: deploy/deploy-backend.sh [--force]"
+[[ -z $FORCE || $FORCE == --force ]] || die "usage: deploy/scripts/deploy-backend.sh [--force]"
 
 load_prod_env
 require_secret "${GENERATED_SECRETS[@]}"
@@ -55,13 +55,13 @@ work=$(mktemp -d) # mode 700: only you can read the settings written here
 trap 'rm -rf "$work"' EXIT
 # Only what the server needs: no AWS account id, profile, SSH key path or e-mail.
 {
-  echo "# Written by deploy/deploy-backend.sh from deploy/.env.prod. Do not edit on the server."
+  echo "# Written by deploy/scripts/deploy-backend.sh from deploy/.env.prod. Do not edit on the server."
   for key in "${SERVER_ENV_KEYS[@]}"; do
     printf '%s=%s\n' "$key" "${!key}"
   done
 } >"$work/.env.prod"
 echo "API_IMAGE_TAG=$TAG" >"$work/release.env"
-cp "$DEPLOY_DIR/compose.prod.yaml" "$DEPLOY_DIR/Caddyfile" "$DEPLOY_DIR"/server/* "$work/"
+cp "$DEPLOY_DIR/compose.prod.yaml" "$DEPLOY_DIR/Caddyfile" "$SCRIPTS_DIR"/server/* "$work/"
 # One archive into a new folder; umask 077 keeps the settings and the folder private.
 tar -C "$work" -czf - . |
   server_ssh "umask 077 && mkdir -p /opt/styler/releases && mkdir $RELEASE_DIR && tar -xzf - -C $RELEASE_DIR"

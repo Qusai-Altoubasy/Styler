@@ -3,7 +3,7 @@
 # fills every empty generated secret: the database password and the two CloudFront
 # origin secrets. Safe to run again: a secret that already has a value is kept.
 #
-#   deploy/init-prod-env.sh
+#   deploy/scripts/init-prod-env.sh
 #
 # Then fill in section 1 of deploy/.env.prod by hand.
 source "$(dirname "${BASH_SOURCE[0]}")/lib/common.sh"

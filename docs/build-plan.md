@@ -157,7 +157,7 @@ Prepared before the account exists (2026-11-21):
 - Each distribution sends its own secret header. Caddy opens `/api/admin/*` only to the admin distribution's secret, because the viewer's `Host` is not forwarded.
 - Two stacks instead of one per part: `Styler` in `eu-west-1` (buckets, server, budget) and `Styler-CloudFront` in `us-east-1` (certificate and distributions; CloudFront only takes certificates from there). The distributions refer to the buckets by name, so there are no cross-region references.
 - The server's IAM key may only add backups, never read or delete them. Restoring uses Qusai's own credentials. The key is created with the AWS CLI, not by CDK.
-- `deploy/check.sh` checks everything offline: the CDK tests and synth with placeholder values, shellcheck, the compose file, and the Caddy request checks.
+- `deploy/scripts/check.sh` checks everything offline: the CDK tests and synth with placeholder values, shellcheck, the compose file, and the Caddy request checks.
 
 ## Phase 6: Deployment
 
@@ -172,9 +172,9 @@ Prepared before the account exists (2026-11-21):
 
 Prepared before the account exists (2026-11-21):
 
-- The server half of a release is `deploy/server/release.sh`. Each release is its own folder, `/opt/styler/releases/<UTC time>-<commit hash>/`, with the settings, compose file, Caddyfile and scripts; `/opt/styler/current` moves to it only once it is healthy, so a rollback brings back the old files with the old image. Tried on a stand-in server (Docker in Docker), including a broken image, a broken settings change and a failed migration.
+- The server half of a release is `deploy/scripts/server/release.sh`. Each release is its own folder, `/opt/styler/releases/<UTC time>-<commit hash>/`, with the settings, compose file, Caddyfile and scripts; `/opt/styler/current` moves to it only once it is healthy, so a rollback brings back the old files with the old image. Tried on a stand-in server (Docker in Docker), including a broken image, a broken settings change and a failed migration.
 - Backups go to `s3://<backups bucket>/<nightly|pre-deploy|pre-restore>/`. They are uploaded with the pinned AWS CLI image, so nothing is installed on the server.
-- `deploy/restore.sh local` restores the newest backup into a scratch database in the local dev PostgreSQL, for migration tests. `deploy/restore.sh server` replaces production after a typed confirmation.
+- `deploy/scripts/restore.sh local` restores the newest backup into a scratch database in the local dev PostgreSQL, for migration tests. `deploy/scripts/restore.sh server` replaces production after a typed confirmation.
 
 ## Phase 7: Launch
 

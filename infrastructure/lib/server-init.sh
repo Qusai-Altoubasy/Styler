@@ -4,7 +4,7 @@
 #
 # Never edit this after the server exists: a change to user data replaces the instance
 # (the old one is kept, not deleted, but the static IP moves to an empty new one).
-# Later changes to the server go through deploy/server/ and the deploy script.
+# Later changes to the server go through deploy/scripts/server/ and the deploy script.
 set -euo pipefail
 exec > >(tee -a /var/log/styler-init.log) 2>&1
 

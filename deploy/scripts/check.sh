@@ -1,7 +1,7 @@
 #!/bin/bash
 # Checks the production setup offline: no AWS account, domain or server needed.
 #
-#   deploy/check.sh
+#   deploy/scripts/check.sh
 #
 # 1. shellcheck on every script (in Docker, pinned).
 # 2. The server settings: SERVER_ENV_KEYS matches what the server actually uses.
@@ -28,7 +28,7 @@ trap cleanup EXIT
 
 step "shellcheck"
 cd "$REPO_ROOT"
-scripts=(deploy/lib/common.sh deploy/*.sh deploy/server/* infrastructure/cdk.sh infrastructure/lib/server-init.sh)
+scripts=(deploy/scripts/lib/common.sh deploy/scripts/*.sh deploy/scripts/server/* infrastructure/cdk.sh infrastructure/lib/server-init.sh)
 docker run --rm -v "$REPO_ROOT:/mnt:ro" -w /mnt "$SHELLCHECK_IMAGE" --shell=bash --external-sources \
   --source-path=SCRIPTDIR "${scripts[@]}"
 echo "ok: ${#scripts[@]} scripts"
@@ -39,7 +39,7 @@ step "Server settings: one list"
 used=$(
   {
     grep -oE '\$\{[A-Z0-9_]+' "$DEPLOY_DIR/compose.prod.yaml" | cut -c3-
-    grep -ohE '\b(BACKUP_BUCKET|S3_[A-Z_]+|POSTGRES_[A-Z_]+)\b' "$DEPLOY_DIR"/server/*
+    grep -ohE '\b(BACKUP_BUCKET|S3_[A-Z_]+|POSTGRES_[A-Z_]+)\b' "$SCRIPTS_DIR"/server/*
   } | grep -vx API_IMAGE_TAG | sort -u
 )
 unknown=$(comm -23 <(echo "$used") <(printf '%s\n' "${SERVER_ENV_KEYS[@]}" | sort -u))

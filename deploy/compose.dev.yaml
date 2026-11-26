@@ -59,7 +59,7 @@ services:
     env_file: .env.dev
     command: ["python", "/init/init_dev_storage.py"]
     volumes:
-      - ./init_dev_storage.py:/init/init_dev_storage.py:ro
+      - ./scripts/init_dev_storage.py:/init/init_dev_storage.py:ro
     networks:
       - styler-net
     user: "${HOST_UID:?set HOST_UID in deploy/.env.dev}:${HOST_GID:?set HOST_GID in deploy/.env.dev}"

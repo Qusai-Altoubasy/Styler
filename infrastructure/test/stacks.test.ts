@@ -79,8 +79,8 @@ describe("stacks", () => {
 describe("names the deploy scripts and Caddyfile share with this code", () => {
   const deployFile = (name: string) => readFileSync(resolve(import.meta.dirname, "../../deploy", name), "utf8");
 
-  it("uses the same stack names and CloudFront region in deploy/lib/common.sh", () => {
-    const common = deployFile("lib/common.sh");
+  it("uses the same stack names and CloudFront region in deploy/scripts/lib/common.sh", () => {
+    const common = deployFile("scripts/lib/common.sh");
     expect(common).toContain(`MAIN_STACK=${STACK_NAMES.main} `);
     expect(common).toContain(`CLOUDFRONT_STACK=${STACK_NAMES.cloudfront} `);
     expect(common).toContain(`CLOUDFRONT_REGION=${CLOUDFRONT_REGION}`);
@@ -92,7 +92,7 @@ describe("names the deploy scripts and Caddyfile share with this code", () => {
       main: Object.keys(main.toJSON().Outputs),
       cloudfront: Object.keys(cloudfront.toJSON().Outputs),
     };
-    const scripts = ["deploy-backend.sh", "deploy-frontend.sh", "restore.sh"].map(deployFile).join("\n");
+    const scripts = ["deploy-backend.sh", "deploy-frontend.sh", "restore.sh"].map((f) => deployFile(`scripts/${f}`)).join("\n");
     // ${prefix} in deploy-frontend.sh is Storefront or Admin.
     const expand = (key: string) =>
       key.includes("${prefix}") ? ["Storefront", "Admin"].map((p) => key.replace("${prefix}", p)) : [key];

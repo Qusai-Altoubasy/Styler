@@ -1,8 +1,8 @@
 #!/bin/bash
 # Builds one app and publishes it to its bucket, then clears CloudFront's cache.
 #
-#   deploy/deploy-frontend.sh storefront
-#   deploy/deploy-frontend.sh admin
+#   deploy/scripts/deploy-frontend.sh storefront
+#   deploy/scripts/deploy-frontend.sh admin
 #
 # Hashed files under assets/ are cached for a year (their names change with every
 # build); everything else (index.html, the manifest, icons) is revalidated on every
@@ -13,7 +13,7 @@ app=${1:-}
 case $app in
   storefront) prefix=Storefront ;;
   admin) prefix=Admin ;;
-  *) die "usage: deploy/deploy-frontend.sh storefront|admin" ;;
+  *) die "usage: deploy/scripts/deploy-frontend.sh storefront|admin" ;;
 esac
 
 load_prod_env

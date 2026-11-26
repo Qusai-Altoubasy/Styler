@@ -2,10 +2,10 @@
 # Restores a backup from the backups bucket, with Qusai's own AWS credentials (the
 # server's key cannot read backups).
 #
-#   deploy/restore.sh list                  the backups in the bucket, newest last
-#   deploy/restore.sh local [KEY]           into a scratch database in the local dev PostgreSQL
-#   deploy/restore.sh drop-local            delete that scratch database
-#   deploy/restore.sh server [KEY]          REPLACE the production database (asks first)
+#   deploy/scripts/restore.sh list                  the backups in the bucket, newest last
+#   deploy/scripts/restore.sh local [KEY]           into a scratch database in the local dev PostgreSQL
+#   deploy/scripts/restore.sh drop-local            delete that scratch database
+#   deploy/scripts/restore.sh server [KEY]          REPLACE the production database (asks first)
 #
 # KEY is a path in the bucket, e.g. nightly/styler-2027-01-31T003000Z.dump; without it,
 # the newest nightly backup is used.
@@ -15,7 +15,7 @@
 # with `drop-local` after the test.
 source "$(dirname "${BASH_SOURCE[0]}")/lib/common.sh"
 
-usage() { die "usage: deploy/restore.sh list | local [KEY] | drop-local | server [KEY]"; }
+usage() { die "usage: deploy/scripts/restore.sh list | local [KEY] | drop-local | server [KEY]"; }
 command=${1:-}
 key=${2:-}
 
@@ -85,7 +85,7 @@ Restored into $scratch. To try the migrations on it, run alembic with DATABASE_U
 pointing at $scratch instead of $POSTGRES_DB, e.g.
   docker compose --env-file deploy/.env.dev -f deploy/compose.dev.yaml run --rm \\
     -e DATABASE_URL=<DATABASE_URL from .env.dev, ending in /$scratch> api alembic upgrade head
-It holds customer data: delete it afterwards with  deploy/restore.sh drop-local
+It holds customer data: delete it afterwards with  deploy/scripts/restore.sh drop-local
 MSG
     ;;
 
@@ -115,7 +115,7 @@ MSG
     cat <<MSG
 Restored $key.
 The database now has that backup's schema. If migrations ran after it was taken,
-bring it up to date with:  deploy/deploy-backend.sh --force
+bring it up to date with:  deploy/scripts/deploy-backend.sh --force
 MSG
     ;;
 

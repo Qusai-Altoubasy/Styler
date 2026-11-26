@@ -1,6 +1,6 @@
 #!/bin/bash
 # Replaces the production database with a pg_dump (custom format) read from stdin.
-# Called by deploy/restore.sh, which first takes a pre-restore backup:
+# Called by deploy/scripts/restore.sh, which first takes a pre-restore backup:
 #   /opt/styler/restore-db.sh < backup.dump
 #
 # The dump is restored into a fresh database while the API keeps running. Only then is
