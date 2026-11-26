@@ -33,6 +33,17 @@ if [ ! -f /swapfile ]; then
   echo '/swapfile none swap sw 0 0' >>/etc/fstab
 fi
 
+# The containers log to the journal (compose.prod.yaml), so their logs outlive each
+# release. Kept on disk across reboots, at most 500 MB and 30 days.
+install -d -m 755 /etc/systemd/journald.conf.d
+cat >/etc/systemd/journald.conf.d/60-styler.conf <<'JOURNALD'
+[Journal]
+Storage=persistent
+SystemMaxUse=500M
+MaxRetentionSec=30day
+JOURNALD
+systemctl restart systemd-journald
+
 # Docker Engine and the compose plugin, from Docker's own apt repository.
 export DEBIAN_FRONTEND=noninteractive
 # On first boot, Ubuntu's own apt jobs may hold the lock for a while.

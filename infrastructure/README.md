@@ -43,7 +43,7 @@ Choices worth knowing:
 - **The dashboard** sends `X-Robots-Tag: noindex, nofollow` on every response.
 - **Price class 200**, which includes the Middle East edges near Jordan.
 - **`Styler-CloudFront` refers to the buckets by name**, so there are no cross-region references. It only has to be deployed after `Styler`, and CDK orders that.
-- **The server's first-boot script** (`lib/server-init.sh`) does several things: it adds the SSH key, turns off password login, adds 1 GB of swap, installs Docker from Docker's apt repository, and creates `styler-net`, `styler-db-data` and `/opt/styler`. It runs once. **Never change it after the server exists**: a change to user data replaces the instance. The instance and static IP are set to `Retain`, so the old server would be kept, not deleted, but the new one starts empty.
+- **The server's first-boot script** (`lib/server-init.sh`) does several things: it adds the SSH key, turns off password login, adds 1 GB of swap, caps the journal (where the containers log) at 500 MB and 30 days, installs Docker from Docker's apt repository, and creates `styler-net`, `styler-db-data` and `/opt/styler`. It runs once. **Never change it after the server exists**: a change to user data replaces the instance. The instance and static IP are set to `Retain`, so the old server would be kept, not deleted, but the new one starts empty.
 
 ### The server's IAM key
 

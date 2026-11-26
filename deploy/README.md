@@ -142,6 +142,39 @@ The server keeps the running release and the one before it, and only the API ima
 
 Log in with `ssh -i ~/.ssh/styler ubuntu@origin.<domain>` (only from `ADMIN_IP`).
 
+### Logs
+
+The three containers log to the server's **journal** (Docker's `journald` driver), not into the container. Every release recreates the API and Caddy containers. A container's own log would go with it, but the journal keeps the logs of past releases, and of a failed release that was rolled back. The server's first-boot script caps the journal at **500 MB and 30 days**, kept across reboots.
+
+The running containers, as before:
+
+```bash
+/opt/styler/dc logs -f api
+```
+
+Everything a container name ever logged, across releases:
+
+```bash
+journalctl CONTAINER_NAME=styler-api --since yesterday
+```
+
+```bash
+journalctl CONTAINER_NAME=styler-api --since "2027-01-31 18:00" --until "2027-01-31 19:00"
+```
+
+```bash
+journalctl CONTAINER_NAME=styler-api -p err --since -7d
+```
+
+Use `styler-caddy` or `styler-db` for the others, and add `-f` to follow. Times are the server's (UTC).
+
+What is in them:
+- **API:** one line per request (method, path, status) and the app's warnings and errors. No customer names or phone numbers, and the address is Caddy's, not the customer's.
+- **Caddy:** start-up, its certificate and errors. Request logging is off.
+- **PostgreSQL:** start-up and errors.
+
+CloudFront and S3 access logs are off. The nightly backups have their own log, `/opt/styler/backups/backup.log`.
+
 ### Deploying the backend
 
 ```bash

@@ -217,7 +217,13 @@ The three containers and their health.
 /opt/styler/dc logs -f api
 ```
 
-The API's log, live (`Ctrl+C` to stop).
+The API's log, live (`Ctrl+C` to stop). This shows the running container only.
+
+```bash
+journalctl CONTAINER_NAME=styler-api --since yesterday
+```
+
+The API's log across releases, including one that was rolled back. The containers log to the server's journal, which keeps 500 MB and 30 days (see "Logs" in [`../README.md`](../README.md#logs)).
 
 ```bash
 /opt/styler/dc logs --tail 100 caddy

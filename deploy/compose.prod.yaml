@@ -18,8 +18,13 @@
 name: styler
 
 x-logging: &logging
-  # Docker's local driver rotates logs, so they cannot fill the disk.
-  driver: local
+  # The server's journal, not the container: every release recreates the API and Caddy
+  # containers, and a container's own log goes with it. The journal keeps the logs of
+  # past releases (and of a failed one), capped in size and age by server-init.sh.
+  #   journalctl CONTAINER_NAME=styler-api --since yesterday
+  driver: journald
+  options:
+    tag: "{{.Name}}"
 
 services:
   db:
